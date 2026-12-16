@@ -13,6 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // O painel só escuta em 127.0.0.1; quem chega é o túnel da Cloudflare
+        // (cloudflared no servidor) ou o túnel SSH, passando pelo proxy do
+        // Docker. Confiar neles faz o Laravel saber que o acesso veio por HTTPS.
+        $middleware->trustProxies(at: ['127.0.0.1', '172.16.0.0/12']);
         $middleware->append(SecurityHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

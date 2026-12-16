@@ -161,6 +161,32 @@ docker compose -f compose.prod.yaml exec app php artisan migrate --force
 
 ---
 
+## Publicar pela Cloudflare (painel e droplets)
+
+O servidor abre uma conexão **de saída** para a Cloudflare, o Cloudflare Tunnel, e a Cloudflare entrega o tráfego por ela. Assim, nenhuma porta é aberta no roteador e o IP de casa não aparece no DNS.
+
+```
+navegador → Cloudflare (HTTPS + Access) ⇠ túnel ⇠ cloudflared no servidor → 127.0.0.1:8080 (painel)
+                                                                          → 10.98.0.x (droplets)
+```
+
+1. **Crie o túnel** em Zero Trust > Networks > Tunnels > *Create a tunnel* > Cloudflared, com o nome `doca`. Copie só o **token**, o texto longo depois de `--token`, e não rode o comando de instalação que a Cloudflare mostra.
+2. **Rotas do túnel** (*Public hostnames*):
+   - `doca.seudominio.com` → `HTTP` `localhost:8080`;
+   - para cada droplet publicado, `nome.seudominio.com` → `HTTP` `10.98.0.X:PORTA`.
+3. **Proteja o painel com o Access:** em Zero Trust > Access > Applications > *Self-hosted*, use o domínio `doca.seudominio.com` e uma política *Allow* com os e-mails liberados. O método de login é *One-time PIN*. Faça isso **antes** de ativar o túnel.
+4. **No servidor**, no `.env`:
+   ```
+   APP_URL=https://doca.seudominio.com
+   SESSION_SECURE_COOKIE=true
+   TERMINAL_ALLOWED_ORIGINS=https://doca.seudominio.com,http://localhost:8080,http://127.0.0.1:8080
+   COMPOSE_PROFILES=cloudflare
+   CLOUDFLARE_TUNNEL_TOKEN=<token>
+   ```
+   Depois rode `docker compose -f compose.prod.yaml up -d`.
+
+O `cloudflared` roda na rede do próprio servidor. Assim ele alcança os droplets, o que o firewall não deixa os containers do Docker fazerem. Ele roda sem permissões extras e com o sistema de arquivos só de leitura. O túnel SSH continua funcionando como alternativa.
+
 ## Deploy automático
 
 O servidor não aceita conexões de fora, então o GitHub não acessa o servidor. O servidor é que busca as atualizações:

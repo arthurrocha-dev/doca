@@ -1,5 +1,7 @@
 # Doca em produção (no servidor). Só o painel escuta, e só em 127.0.0.1:8080:
 # acesse com  ssh -L 8080:localhost:8080 usuario@servidor
+# ou, com COMPOSE_PROFILES=cloudflare no .env, pelo túnel da Cloudflare
+# (o servidor só faz conexão de saída; nenhuma porta é aberta no roteador).
 #
 # Apenas o worker e o agendador enxergam o socket do Incus (que dá controle
 # total do servidor). O processo web só grava pedidos na fila.
@@ -78,6 +80,24 @@ services:
             - /var/lib/incus:/run/incus-host:ro
         networks:
             - doca
+
+    # Túnel da Cloudflare: só sobe com COMPOSE_PROFILES=cloudflare no .env.
+    # Rede do host para alcançar o painel (127.0.0.1:8080) e os droplets
+    # (10.98.0.x): o firewall bloqueia conexões dos containers do Docker para
+    # os droplets, mas o próprio servidor pode iniciá-las.
+    cloudflared:
+        image: 'cloudflare/cloudflared:latest'
+        profiles: ['cloudflare']
+        command: ['tunnel', '--no-autoupdate', 'run']
+        restart: unless-stopped
+        network_mode: host
+        read_only: true
+        security_opt:
+            - no-new-privileges:true
+        cap_drop:
+            - ALL
+        environment:
+            TUNNEL_TOKEN: '${CLOUDFLARE_TUNNEL_TOKEN:-}'
 
     pgsql:
         image: 'postgres:18-alpine'
