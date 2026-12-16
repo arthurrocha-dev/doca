@@ -244,4 +244,45 @@ class DropletsTest extends TestCase
 
         $this->artisan('doca:proteger')->assertFailed();
     }
+
+    public function test_a_droplet_in_error_offers_every_power_action_with_force_preselected(): void
+    {
+        $droplet = $this->runningDroplet();
+        $droplet->update(['status' => DropletStatus::Error, 'last_error' => 'Failed shutting down instance']);
+        Queue::fake();
+
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])
+            ->assertActionVisible('start')
+            ->assertActionVisible('stop')
+            ->assertActionVisible('restart')
+            ->mountAction('restart')
+            ->assertSchemaStateSet(['force' => true], 'mountedActionSchema0')
+            ->callMountedAction();
+
+        Queue::assertPushed(ChangeDropletPower::class, fn ($job) => $job->action === PowerAction::Restart && $job->force);
+    }
+
+    public function test_force_restart_brings_a_droplet_back_from_error(): void
+    {
+        $droplet = $this->runningDroplet();
+        $droplet->update(['status' => DropletStatus::Error, 'last_error' => 'Failed shutting down instance']);
+
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])
+            ->callAction('restart', ['force' => true]);
+
+        $droplet->refresh();
+        $this->assertSame(DropletStatus::Running, $droplet->status);
+        $this->assertNull($droplet->last_error);
+    }
+
+    public function test_a_failed_graceful_stop_suggests_forcing(): void
+    {
+        $droplet = $this->runningDroplet();
+        $this->incus->failNextCall('Failed shutting down instance, status is "Running": context deadline exceeded');
+
+        (new ChangeDropletPower($droplet, PowerAction::Stop))->handle($this->incus);
+
+        $this->assertSame(DropletStatus::Error, $droplet->fresh()->status);
+        $this->assertStringContainsString('tente de novo com a opção Forçar', $droplet->fresh()->last_error);
+    }
 }

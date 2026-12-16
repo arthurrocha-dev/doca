@@ -70,11 +70,7 @@ class DropletActions
             ->requiresConfirmation()
             ->modalHeading(fn (Droplet $record): string => "Desligar {$record->name}?")
             ->modalDescription('O sistema recebe o sinal de desligamento e tem até 1 minuto para encerrar.')
-            ->schema([
-                Toggle::make('force')
-                    ->label('Forçar (como tirar da tomada)')
-                    ->default(false),
-            ])
+            ->schema([self::forceToggle()])
             ->action(function (Droplet $record, array $data): void {
                 $record->update(['pending_action' => DropletTask::Stop]);
                 ChangeDropletPower::dispatch($record, PowerAction::Stop, (bool) ($data['force'] ?? false));
@@ -91,11 +87,26 @@ class DropletActions
             ->visible(fn (Droplet $record): bool => $record->canStopOrRestart())
             ->requiresConfirmation()
             ->modalHeading(fn (Droplet $record): string => "Reiniciar {$record->name}?")
-            ->action(function (Droplet $record): void {
+            ->modalDescription('O sistema recebe o sinal de reinício e tem até 1 minuto para encerrar.')
+            ->schema([self::forceToggle()])
+            ->action(function (Droplet $record, array $data): void {
                 $record->update(['pending_action' => DropletTask::Restart]);
-                ChangeDropletPower::dispatch($record, PowerAction::Restart);
+                ChangeDropletPower::dispatch($record, PowerAction::Restart, (bool) ($data['force'] ?? false));
                 Notification::make()->info()->title("Reiniciando {$record->name}…")->send();
             });
+    }
+
+    /**
+     * Forçar corta a energia sem esperar o sistema: serve quando ele travou
+     * (ex.: sem memória) e não responde. Vem marcado quando o droplet está
+     * em erro, que é justamente esse caso.
+     */
+    private static function forceToggle(): Toggle
+    {
+        return Toggle::make('force')
+            ->label('Forçar (como tirar da tomada)')
+            ->helperText('Use quando o sistema travou e não responde. O que não foi salvo em disco se perde.')
+            ->default(fn (Droplet $record): bool => $record->status === DropletStatus::Error);
     }
 
     public static function destroy(): Action

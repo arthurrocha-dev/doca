@@ -86,14 +86,19 @@ class Droplet extends Model
             || in_array($this->status, [DropletStatus::Provisioning, DropletStatus::Deleting], true);
     }
 
+    /**
+     * Em erro o estado real da máquina é incerto (ex.: travou sem memória e
+     * não respondeu ao desligamento): todas as ações de energia ficam
+     * disponíveis, e o Incus recusa o que não fizer sentido.
+     */
     public function canStart(): bool
     {
-        return ! $this->isBusy() && $this->status === DropletStatus::Stopped;
+        return ! $this->isBusy() && in_array($this->status, [DropletStatus::Stopped, DropletStatus::Error], true);
     }
 
     public function canStopOrRestart(): bool
     {
-        return ! $this->isBusy() && $this->status === DropletStatus::Running;
+        return ! $this->isBusy() && in_array($this->status, [DropletStatus::Running, DropletStatus::Error], true);
     }
 
     public function canOpenTerminal(): bool

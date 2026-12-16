@@ -19,6 +19,15 @@ class ChangeDropletPower extends DropletJob
         $this->syncState($incus, waitForIp: $this->action !== PowerAction::Stop);
     }
 
+    protected function markFailed(string $message): void
+    {
+        if (! $this->force && $this->action !== PowerAction::Start) {
+            $message .= ' Se o sistema travou (ex.: sem memória), tente de novo com a opção Forçar.';
+        }
+
+        parent::markFailed($message);
+    }
+
     protected function failureTitle(): string
     {
         return "Falha ao {$this->verb()} o droplet";
