@@ -26,6 +26,20 @@ class SocketIncusClientTest extends TestCase
         );
     }
 
+    private function protectedClient(): SocketIncusClient
+    {
+        return new SocketIncusClient(
+            socket: '/var/lib/incus/unix.socket',
+            project: 'doca',
+            storagePool: 'tank',
+            network: 'incusbr0',
+            imageServer: 'https://images.linuxcontainers.org',
+            operationTimeout: 600,
+            maxProcesses: 2000,
+            oomPriority: 500,
+        );
+    }
+
     private static function async(string $id): array
     {
         return ['type' => 'async', 'status_code' => 100, 'operation' => "/1.0/operations/{$id}", 'metadata' => ['id' => $id]];
@@ -72,6 +86,37 @@ class SocketIncusClientTest extends TestCase
         });
 
         Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'http://incus/1.0/operations/op1/wait?project=doca&timeout=600'));
+    }
+
+    public function test_new_containers_get_the_server_protection_limits(): void
+    {
+        Http::fake(['incus/*' => Http::response(['type' => 'sync', 'status_code' => 200, 'metadata' => []])]);
+
+        $this->protectedClient()->createInstance(new InstanceSpec('c1', InstanceType::Container, 'debian/12/cloud', 1, 512, 10, ''));
+
+        Http::assertSent(fn (Request $request) => $request['config']['limits.processes'] === '2000'
+            && $request['config']['limits.memory.oom_priority'] === '500');
+    }
+
+    public function test_virtual_machines_get_oom_priority_but_no_process_limit(): void
+    {
+        Http::fake(['incus/*' => Http::response(['type' => 'sync', 'status_code' => 200, 'metadata' => []])]);
+
+        $this->protectedClient()->createInstance(new InstanceSpec('vm1', InstanceType::VirtualMachine, 'debian/12/cloud', 1, 512, 10, ''));
+
+        Http::assertSent(fn (Request $request) => ! array_key_exists('limits.processes', $request['config'])
+            && $request['config']['limits.memory.oom_priority'] === '500');
+    }
+
+    public function test_protection_is_patched_into_an_existing_instance(): void
+    {
+        Http::fake(['incus/*' => Http::response(['type' => 'sync', 'status_code' => 200, 'metadata' => []])]);
+
+        $this->protectedClient()->applyProtection('farol', InstanceType::Container);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+            && $request->url() === 'http://incus/1.0/instances/farol?project=doca'
+            && $request->data() === ['config' => ['limits.processes' => '2000', 'limits.memory.oom_priority' => '500']]);
     }
 
     public function test_containers_do_not_get_vm_only_settings(): void

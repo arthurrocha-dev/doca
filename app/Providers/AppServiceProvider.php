@@ -29,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
                     network: $config['network'],
                     imageServer: $config['image_server'],
                     operationTimeout: $config['operation_timeout'],
+                    maxProcesses: (int) config('doca.protection.max_processes'),
+                    oomPriority: (int) config('doca.protection.oom_priority'),
                 ),
                 default => throw new InvalidArgumentException("Driver do Incus desconhecido: {$config['driver']}"),
             };

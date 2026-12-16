@@ -20,6 +20,8 @@ class SocketIncusClient implements IncusClient
         private readonly string $network,
         private readonly string $imageServer,
         private readonly int $operationTimeout,
+        private readonly int $maxProcesses = 0,
+        private readonly int $oomPriority = 0,
     ) {}
 
     public function createInstance(InstanceSpec $spec): void
@@ -39,6 +41,7 @@ class SocketIncusClient implements IncusClient
                 'cloud-init.user-data' => $spec->cloudInitUserData,
                 'security.secureboot' => $spec->type === InstanceType::VirtualMachine ? 'false' : null,
                 'user.managed-by' => 'doca',
+                ...$this->protectionConfig($spec->type),
             ],
             'devices' => [
                 'root' => [
@@ -53,6 +56,14 @@ class SocketIncusClient implements IncusClient
                     'network' => $this->network,
                 ],
             ],
+        ]);
+    }
+
+    public function applyProtection(string $instance, InstanceType $type): void
+    {
+        // PATCH mexe só nas chaves enviadas; o resto da configuração fica.
+        $this->run('patch', $this->instancePath($instance), [
+            'config' => $this->protectionConfig($type),
         ]);
     }
 
@@ -109,6 +120,20 @@ class SocketIncusClient implements IncusClient
     }
 
     /**
+     * Limites que protegem o servidor de um droplet descontrolado. O teto de
+     * processos só existe para containers (numa VM o kernel é dela).
+     *
+     * @return array<string, string|null>
+     */
+    private function protectionConfig(InstanceType $type): array
+    {
+        return [
+            'limits.processes' => $type === InstanceType::Container && $this->maxProcesses > 0 ? (string) $this->maxProcesses : null,
+            'limits.memory.oom_priority' => (string) $this->oomPriority,
+        ];
+    }
+
+    /**
      * Envia a requisição e, se o Incus devolver uma operação assíncrona,
      * espera ela terminar.
      *
@@ -148,6 +173,7 @@ class SocketIncusClient implements IncusClient
                 'get' => $this->http()->get($url),
                 'post' => $this->http()->post($url, $this->withoutNulls($body ?? [])),
                 'put' => $this->http()->put($url, $this->withoutNulls($body ?? [])),
+                'patch' => $this->http()->patch($url, $this->withoutNulls($body ?? [])),
                 'delete' => $this->http()->delete($url),
             };
         } catch (ConnectionException $exception) {

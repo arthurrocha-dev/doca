@@ -15,6 +15,12 @@ interface IncusClient
     public function deleteInstance(string $instance): void;
 
     /**
+     * Aplica (ou reaplica) os limites de proteção do servidor numa instância
+     * que já existe. Vale na hora, sem reiniciar.
+     */
+    public function applyProtection(string $instance, InstanceType $type): void;
+
+    /**
      * Estado da instância, ou null se ela não existe no Incus.
      */
     public function instanceState(string $instance): ?InstanceState;

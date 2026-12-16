@@ -225,4 +225,23 @@ class DropletsTest extends TestCase
         $this->assertSame(DropletStatus::Error, $vanished->fresh()->status);
         $this->assertSame('A instância não existe mais no Incus.', $vanished->fresh()->last_error);
     }
+
+    public function test_protect_command_applies_limits_to_existing_droplets(): void
+    {
+        $droplet = $this->runningDroplet('web-1');
+        $instances = $this->incus->instances();
+        unset($instances['web-1']['protected']);
+        cache()->forever('doca:fake-incus', $instances);
+
+        $this->artisan('doca:proteger')->expectsOutput('ok: web-1')->assertSuccessful();
+
+        $this->assertTrue($this->incus->instances()[$droplet->name]['protected']);
+    }
+
+    public function test_protect_command_reports_droplets_missing_from_incus(): void
+    {
+        Droplet::factory()->create(['name' => 'sumiu', 'status' => DropletStatus::Error]);
+
+        $this->artisan('doca:proteger')->assertFailed();
+    }
 }

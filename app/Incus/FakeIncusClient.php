@@ -45,6 +45,7 @@ class FakeIncusClient implements IncusClient
             'status' => InstanceStatus::Stopped->value,
             'ipv4' => $this->nextIpv4($instances),
             'snapshots' => [],
+            'protected' => true,
         ];
 
         $this->save($instances);
@@ -74,6 +75,16 @@ class FakeIncusClient implements IncusClient
         }
 
         unset($instances[$instance]);
+        $this->save($instances);
+    }
+
+    public function applyProtection(string $instance, InstanceType $type): void
+    {
+        $this->guard();
+        $instances = $this->instances();
+        $this->mustExist($instances, $instance);
+
+        $instances[$instance]['protected'] = true;
         $this->save($instances);
     }
 

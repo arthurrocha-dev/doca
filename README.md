@@ -235,3 +235,4 @@ navegador (xterm.js) ⇄ /terminal/ws (FrankenPHP) ⇄ serviço terminal ⇄ soc
 - **Proteção extra recomendada.** Ligue o servidor na **rede de convidados** do roteador, com isolamento entre clientes. Isso separa o servidor do resto da casa também fisicamente.
 - **IP de casa.** Nada é publicado na internet. Quando chegar a hora de publicar, use o Cloudflare Tunnel, que faz uma conexão de saída e não expõe o IP.
 - **Capacidade.** `DOCA_CAPACITY_MEMORY_MB` e `DOCA_CAPACITY_DISK_GB` limitam quanto o painel entrega aos droplets e deixam memória para o próprio servidor, que tem 7,5 GB.
+- **Proteção do servidor.** Cada droplet recebe também um teto de processos (`DOCA_DROPLET_MAX_PROCESSES`, só containers) e prioridade no OOM (`DOCA_DROPLET_OOM_PRIORITY`): se a memória acabar, o kernel mata processos dos droplets antes da Doca, do banco e do túnel. Droplets já existentes recebem os valores com `php artisan doca:proteger`, que o deploy automático também roda.

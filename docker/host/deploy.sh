@@ -54,6 +54,10 @@ main() {
     if deploy "$target" && healthy "$health_url"; then
         rm -f "$failed_file"
         log "ok: rodando ${target:0:7}"
+        # Mantém os droplets existentes com os limites de proteção atuais.
+        # Não derruba o deploy: o painel já está no ar e saudável.
+        compose exec -T worker php artisan doca:proteger > /dev/null ||
+            log "aviso: não consegui aplicar os limites nos droplets (php artisan doca:proteger)"
         return 0
     fi
 

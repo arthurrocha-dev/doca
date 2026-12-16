@@ -43,4 +43,23 @@ Artisan::command('doca:sincronizar', function (IncusClient $incus): int {
     return 0;
 })->purpose('Atualiza status e IP dos droplets a partir do Incus');
 
+Artisan::command('doca:proteger', function (IncusClient $incus): int {
+    $failures = 0;
+    $droplets = Droplet::query()->whereIn('status', [DropletStatus::Running, DropletStatus::Stopped, DropletStatus::Error])->get();
+
+    foreach ($droplets as $droplet) {
+        try {
+            $incus->applyProtection($droplet->name, $droplet->type);
+            $this->line("ok: {$droplet->name}");
+        } catch (IncusException $exception) {
+            $failures++;
+            $this->error("{$droplet->name}: {$exception->getMessage()}");
+        }
+    }
+
+    $this->info(($droplets->count() - $failures).' droplet(s) protegido(s).');
+
+    return $failures === 0 ? 0 : 1;
+})->purpose('Aplica nos droplets existentes os limites de proteção do servidor');
+
 Schedule::command('doca:sincronizar')->everyMinute()->withoutOverlapping();

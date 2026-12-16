@@ -43,6 +43,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Proteção do servidor
+    |--------------------------------------------------------------------------
+    |
+    | Além de CPU e memória, cada droplet recebe limites que impedem um
+    | processo descontrolado lá dentro de derrubar o servidor inteiro:
+    |
+    | - max_processes: teto de processos (só containers; 0 = sem limite).
+    |   Segura um fork bomb ou um build que se multiplica sem parar.
+    | - oom_priority: de -1000 a 1000. Positivo faz o kernel matar processos
+    |   dos droplets antes dos do servidor (Doca, banco, túnel) quando a
+    |   memória acaba.
+    |
+    | Droplets já existentes recebem os valores com: php artisan doca:proteger
+    |
+    */
+
+    'protection' => [
+        'max_processes' => (int) env('DOCA_DROPLET_MAX_PROCESSES', 2000),
+        'oom_priority' => (int) env('DOCA_DROPLET_OOM_PRIORITY', 500),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Acesso SSH aos droplets
     |--------------------------------------------------------------------------
     |
