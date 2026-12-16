@@ -1,0 +1,51 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../../app/Filament/**/*';
+@source '../../../../resources/views/filament/**/*';
+
+/*
+ * Doca — identidade do painel: casco escuro com o azul da água.
+ */
+:root {
+    --doca-hull: #0b1726;
+    --doca-hull-2: #12243a;
+    --doca-water: #38bdf8;
+}
+
+.fi-sidebar {
+    background: linear-gradient(180deg, var(--doca-hull) 0%, var(--doca-hull-2) 100%);
+}
+
+.fi-sidebar .fi-sidebar-header {
+    background: transparent;
+    border-color: rgb(255 255 255 / 0.08);
+}
+
+.fi-sidebar .fi-logo,
+.fi-sidebar .fi-sidebar-group-label,
+.fi-sidebar .fi-sidebar-item-label,
+.fi-sidebar .fi-sidebar-item-icon,
+.fi-sidebar .fi-sidebar-group-btn .fi-icon {
+    color: rgb(226 232 240);
+}
+
+.fi-sidebar .fi-sidebar-group-label {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 0.7rem;
+    color: rgb(148 163 184);
+}
+
+.fi-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background: rgb(56 189 248 / 0.14);
+    box-shadow: inset 3px 0 0 var(--doca-water);
+}
+
+.fi-sidebar .fi-sidebar-item.fi-active .fi-sidebar-item-label,
+.fi-sidebar .fi-sidebar-item.fi-active .fi-sidebar-item-icon {
+    color: var(--doca-water);
+}
+
+.fi-sidebar .fi-sidebar-item-btn:hover {
+    background: rgb(255 255 255 / 0.06);
+}
