@@ -50,12 +50,18 @@ services:
     worker:
         <<: [*incus, *app]
         command: ['php', 'artisan', 'queue:work', '--tries=1', '--timeout=900', '--sleep=2']
+        # Mesma imagem do app, mas sem servidor web: a checagem de /up não se aplica.
+        # Se o processo morrer, o restart: unless-stopped sobe de novo.
+        healthcheck:
+            disable: true
         # No deploy, deixa o job em andamento (ex.: criando uma VM) terminar.
         stop_grace_period: 15m
 
     scheduler:
         <<: [*incus, *app]
         command: ['php', 'artisan', 'schedule:work']
+        healthcheck:
+            disable: true
 
     # Terminal web: única peça além do worker/agendador com acesso ao socket do
     # Incus. Não recebe o .env inteiro (nada de banco ou APP_KEY), só o segredo

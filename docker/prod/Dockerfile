@@ -41,4 +41,10 @@ RUN APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan pack
 USER doca
 EXPOSE 8080
 
+# A imagem base confere a porta de administração do Caddy (2019), que fica
+# desligada no nosso Caddyfile (admin off): o container aparecia sempre como
+# "unhealthy". Aqui a checagem é a rota /up do próprio painel.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS -o /dev/null http://127.0.0.1:8080/up || exit 1
+
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
