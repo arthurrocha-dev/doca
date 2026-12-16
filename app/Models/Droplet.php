@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Uma VPS: container ou VM do Incus com o mesmo nome. O registro é a fonte
@@ -61,6 +62,22 @@ class Droplet extends Model
     public function sshKeys(): BelongsToMany
     {
         return $this->belongsToMany(SshKey::class);
+    }
+
+    /**
+     * @return HasMany<Snapshot, $this>
+     */
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(Snapshot::class);
+    }
+
+    /**
+     * Snapshots só com o droplet parado num estado estável e sem outra operação.
+     */
+    public function canManageSnapshots(): bool
+    {
+        return ! $this->isBusy() && in_array($this->status, [DropletStatus::Running, DropletStatus::Stopped], true);
     }
 
     public function isBusy(): bool

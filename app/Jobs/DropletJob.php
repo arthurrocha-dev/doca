@@ -57,11 +57,7 @@ abstract class DropletJob implements ShouldQueue
             return;
         }
 
-        $droplet->update([
-            'status' => DropletStatus::Error,
-            'pending_action' => null,
-            'last_error' => $message,
-        ]);
+        $droplet->update([...$this->failureChanges(), 'pending_action' => null, 'last_error' => $message]);
 
         $this->notify(
             Notification::make()
@@ -69,6 +65,17 @@ abstract class DropletJob implements ShouldQueue
                 ->title($this->failureTitle().": {$droplet->name}")
                 ->body($message),
         );
+    }
+
+    /**
+     * O que muda no droplet quando a operação falha. Por padrão ele fica em
+     * erro; operações que não afetam a máquina (snapshots) mantêm o status.
+     *
+     * @return array<string, mixed>
+     */
+    protected function failureChanges(): array
+    {
+        return ['status' => DropletStatus::Error];
     }
 
     protected function notify(Notification $notification): void

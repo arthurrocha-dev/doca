@@ -6,6 +6,7 @@ use App\Enums\DropletStatus;
 use App\Filament\Resources\Droplets\Pages\CreateDroplet;
 use App\Filament\Resources\Droplets\Pages\ListDroplets;
 use App\Filament\Resources\Droplets\Pages\ViewDroplet;
+use App\Filament\Resources\Droplets\RelationManagers\SnapshotsRelationManager;
 use App\Incus\CloudInit;
 use App\Incus\InstanceType;
 use App\Models\Droplet;
@@ -208,6 +209,13 @@ class DropletResource extends Resource
             ])
             ->emptyStateHeading('Nenhum droplet ainda')
             ->emptyStateDescription('Crie o primeiro: escolha a imagem, o tamanho e a sua chave SSH.');
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            SnapshotsRelationManager::class,
+        ];
     }
 
     public static function getPages(): array
