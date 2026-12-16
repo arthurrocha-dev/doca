@@ -26,4 +26,31 @@ return [
         'ip_wait_seconds' => (int) env('DOCA_INCUS_IP_WAIT_SECONDS', 60),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Capacidade
+    |--------------------------------------------------------------------------
+    |
+    | Quanto do servidor pode ser entregue aos droplets. O painel recusa criar
+    | droplets que passem desses limites (o resto fica para o próprio servidor).
+    |
+    */
+
+    'capacity' => [
+        'memory_mb' => (int) env('DOCA_CAPACITY_MEMORY_MB', 5120),
+        'disk_gb' => (int) env('DOCA_CAPACITY_DISK_GB', 200),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Acesso SSH aos droplets
+    |--------------------------------------------------------------------------
+    |
+    | Os droplets ficam numa rede interna do servidor; o acesso é com o
+    | servidor como "jump host" (ssh -J). Ex.: harvox@harvox-lab
+    |
+    */
+
+    'ssh_jump_host' => env('DOCA_SSH_JUMP_HOST'),
+
 ];
