@@ -7,10 +7,8 @@
 name: doca
 
 x-app: &app
-    build:
-        context: .
-        dockerfile: docker/prod/Dockerfile
     image: doca/app:latest
+    pull_policy: never
     env_file: .env
     restart: unless-stopped
     read_only: false
@@ -36,6 +34,12 @@ x-incus: &incus
 services:
     app:
         <<: *app
+        # Só o app constrói a imagem; worker e scheduler usam a mesma.
+        # network: host usa o DNS do próprio servidor durante o build.
+        build:
+            context: .
+            dockerfile: docker/prod/Dockerfile
+            network: host
         ports:
             - '127.0.0.1:8080:8080'
 
