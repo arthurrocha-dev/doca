@@ -23,7 +23,10 @@ main() {
         return 0
     fi
 
-    git fetch --quiet --force origin "refs/tags/${tag}:refs/tags/${tag}"
+    # A rede do servidor às vezes deixa a conexão com o GitHub pendurada:
+    # sem limite, o fetch travava e segurava o timer. Falhou, tenta na próxima.
+    GIT_SSH_COMMAND="ssh -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3" \
+        timeout 90 git fetch --quiet --force origin "refs/tags/${tag}:refs/tags/${tag}"
 
     local target current
     target="$(git rev-parse "refs/tags/${tag}^{commit}")"
