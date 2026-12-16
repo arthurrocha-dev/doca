@@ -13,7 +13,9 @@
                     Reconectar
                 </x-filament::button>
             </div>
-            <div class="doca-terminal-screen" data-screen></div>
+            <div class="doca-terminal-frame">
+                <div class="doca-terminal-screen" data-screen></div>
+            </div>
         </div>
 
         @vite('resources/js/terminal.js')

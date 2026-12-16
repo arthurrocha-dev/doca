@@ -67,7 +67,7 @@ function mount(element) {
 
     terminal.onData((data) => send({ type: 'input', data }));
     terminal.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }));
-    new ResizeObserver(() => fit.fit()).observe(element);
+    new ResizeObserver(() => fit.fit()).observe(element.querySelector('[data-screen]'));
 
     element.querySelector('[data-reconnect]').addEventListener('click', () => {
         socket?.close();

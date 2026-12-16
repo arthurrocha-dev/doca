@@ -64,11 +64,22 @@
     color: rgb(100 116 139);
 }
 
-.doca-terminal-screen {
+/*
+ * O padding fica na moldura: o FitAddon mede a altura do elemento pai do
+ * terminal e, com box-sizing: border-box, contaria o padding como espaço
+ * útil, calculando linhas a mais (a última sairia da caixa).
+ */
+.doca-terminal-frame {
     height: 70vh;
     padding: 0.75rem;
     border-radius: 0.75rem;
     background: var(--doca-hull);
+    overflow: hidden;
+}
+
+.doca-terminal-screen {
+    width: 100%;
+    height: 100%;
 }
 
 .doca-terminal-unavailable {
