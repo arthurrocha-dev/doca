@@ -94,7 +94,9 @@ services:
         profiles: ['cloudflare']
         # IPv4 + HTTP/2 (TCP 7844): na rede do servidor o IPv6 falha e o QUIC
         # (UDP) derrubava a conexão a cada poucos segundos.
-        command: ['tunnel', '--no-autoupdate', '--edge-ip-version', '4', '--protocol', 'http2', 'run']
+        # Métricas numa porta fixa e só no localhost: o deploy consulta
+        # /ready, e sem isso elas ficariam abertas para a rede local.
+        command: ['tunnel', '--no-autoupdate', '--edge-ip-version', '4', '--protocol', 'http2', '--metrics', '127.0.0.1:20241', 'run']
         restart: unless-stopped
         network_mode: host
         read_only: true

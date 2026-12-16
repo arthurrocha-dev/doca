@@ -14,6 +14,7 @@ main() {
     local backup_dir="${DOCA_BACKUP_DIR:-$HOME/doca-backups}"
     local keep_backups="${DOCA_KEEP_BACKUPS:-10}"
     local health_url="${DOCA_HEALTH_URL:-http://127.0.0.1:8080/up}"
+    local tunnel_url="${DOCA_TUNNEL_READY_URL:-http://127.0.0.1:20241/ready}"
 
     cd "$app_dir"
 
@@ -38,6 +39,7 @@ main() {
     running="$(docker image inspect doca/app:latest --format '{{ index .Config.Labels "doca.commit" }}' 2>/dev/null || true)"
 
     if [[ "$target" == "$current" && "$running" == "$target" ]]; then
+        ensure_tunnel "$tunnel_url"
         return 0
     fi
 
@@ -58,6 +60,7 @@ main() {
         # Não derruba o deploy: o painel já está no ar e saudável.
         compose exec -T worker php artisan doca:proteger > /dev/null ||
             log "aviso: não consegui aplicar os limites nos droplets (php artisan doca:proteger)"
+        ensure_tunnel "$tunnel_url"
         return 0
     fi
 
@@ -133,6 +136,48 @@ build_images() {
             return 1
         fi
     done
+}
+
+# O túnel da Cloudflare às vezes sobe e fica sem nenhuma conexão (a rede
+# do servidor engasga na primeira tentativa) e não se recupera sozinho.
+# Como o timer roda a cada 2 min, isto também funciona como vigia: se o
+# túnel estiver ativo e sem conexão por 1 min, ele é reiniciado. Nunca
+# derruba o deploy.
+ensure_tunnel() {
+    local url="$1"
+
+    if [[ -z "$(compose ps --status running --quiet cloudflared 2>/dev/null)" ]]; then
+        return 0
+    fi
+
+    if tunnel_ready "$url" 30; then
+        return 0
+    fi
+
+    log "túnel da Cloudflare sem conexão há 1 min; reiniciando"
+    compose restart cloudflared > /dev/null 2>&1 || true
+
+    if tunnel_ready "$url" 30; then
+        log "túnel reconectado"
+    else
+        log "ATENÇÃO: túnel continua sem conexão. Veja: docker compose -f compose.prod.yaml logs cloudflared"
+    fi
+
+    return 0
+}
+
+# /ready responde 200 só com pelo menos uma conexão com a Cloudflare.
+tunnel_ready() {
+    local url="$1" tries="$2"
+
+    for _ in $(seq 1 "$tries"); do
+        if curl -fsS -o /dev/null --max-time 5 "$url" 2>/dev/null; then
+            return 0
+        fi
+        sleep 2
+    done
+
+    return 1
 }
 
 healthy() {
