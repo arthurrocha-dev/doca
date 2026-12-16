@@ -206,4 +206,25 @@ class SocketIncusClientTest extends TestCase
             fn (Request $r) => $r->method() === 'DELETE' && $r->url() === 'http://incus/1.0/instances/web-1/snapshots/antes-do-upgrade?project=doca',
         ]);
     }
+
+    public function test_resize_patches_limits_and_the_whole_root_device(): void
+    {
+        Http::fake(['incus/*' => Http::response(['type' => 'sync', 'status_code' => 200, 'metadata' => []])]);
+
+        $this->client()->resizeInstance('web-1', 4, 2048, 40);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'PATCH'
+            && $request->url() === 'http://incus/1.0/instances/web-1?project=doca'
+            && $request['config'] === ['limits.cpu' => '4', 'limits.memory' => '2048MiB']
+            && $request['devices'] === ['root' => ['type' => 'disk', 'path' => '/', 'pool' => 'tank', 'size' => '40GiB']]);
+    }
+
+    public function test_resize_without_disk_leaves_devices_alone(): void
+    {
+        Http::fake(['incus/*' => Http::response(['type' => 'sync', 'status_code' => 200, 'metadata' => []])]);
+
+        $this->client()->resizeInstance('web-1', 1, 512);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'PATCH' && ! array_key_exists('devices', $request->data()));
+    }
 }

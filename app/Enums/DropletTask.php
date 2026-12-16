@@ -16,6 +16,7 @@ enum DropletTask: string implements HasLabel
     case Snapshot = 'snapshot';
     case Restore = 'restore';
     case DeleteSnapshot = 'delete-snapshot';
+    case Resize = 'resize';
 
     public function getLabel(): string
     {
@@ -26,6 +27,7 @@ enum DropletTask: string implements HasLabel
             self::Snapshot => 'Tirando snapshot…',
             self::Restore => 'Restaurando snapshot…',
             self::DeleteSnapshot => 'Excluindo snapshot…',
+            self::Resize => 'Redimensionando…',
         };
     }
 }

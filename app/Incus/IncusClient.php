@@ -15,6 +15,12 @@ interface IncusClient
     public function deleteInstance(string $instance): void;
 
     /**
+     * Muda CPU, memória e, se informado, aumenta o disco. A instância deve
+     * estar desligada. O disco nunca diminui.
+     */
+    public function resizeInstance(string $instance, int $vcpus, int $memoryMb, ?int $diskGb = null): void;
+
+    /**
      * Aplica (ou reaplica) os limites de proteção do servidor numa instância
      * que já existe. Vale na hora, sem reiniciar.
      */

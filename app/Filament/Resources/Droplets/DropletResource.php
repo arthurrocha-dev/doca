@@ -154,7 +154,7 @@ class DropletResource extends Resource
                             ->label('Imagem'),
                         TextEntry::make('size')
                             ->label('Tamanho')
-                            ->state(fn (Droplet $record): string => "{$record->size->name} — {$record->size->summary()}"),
+                            ->state(fn (Droplet $record): string => "{$record->size->name} — {$record->sizeSummary()}"),
                         TextEntry::make('username')
                             ->label('Usuário'),
                         TextEntry::make('sshKeys.name')
@@ -194,7 +194,7 @@ class DropletResource extends Resource
                     ->placeholder('—'),
                 TextColumn::make('size.name')
                     ->label('Tamanho')
-                    ->description(fn (Droplet $record): string => $record->size->summary()),
+                    ->description(fn (Droplet $record): string => $record->sizeSummary()),
                 TextColumn::make('created_at')
                     ->label('Criado')
                     ->since()

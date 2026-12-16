@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Uma VPS: container ou VM do Incus com o mesmo nome. O registro é a fonte
  * do que o painel pediu; o estado real (ligado, IP) vem do Incus.
  */
-#[Fillable(['name', 'type', 'image_id', 'size_id', 'username', 'status', 'pending_action', 'ipv4', 'last_error', 'provisioned_at'])]
+#[Fillable(['name', 'type', 'image_id', 'size_id', 'disk_gb', 'username', 'status', 'pending_action', 'ipv4', 'last_error', 'provisioned_at'])]
 class Droplet extends Model
 {
     /** @use HasFactory<DropletFactory> */
@@ -37,7 +37,30 @@ class Droplet extends Model
             'status' => DropletStatus::class,
             'pending_action' => DropletTask::class,
             'provisioned_at' => 'datetime',
+            'disk_gb' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // O disco começa do tamanho escolhido; depois só muda num redimensionamento.
+        static::creating(function (Droplet $droplet): void {
+            $droplet->disk_gb ??= $droplet->size?->disk_gb;
+        });
+    }
+
+    public function sizeSummary(): string
+    {
+        return $this->size->summary($this->disk_gb);
+    }
+
+    /**
+     * Redimensionar desliga e religa o droplet, então precisa dele num estado
+     * conhecido (em erro, primeiro recupere com ligar/reiniciar).
+     */
+    public function canBeResized(): bool
+    {
+        return ! $this->isBusy() && in_array($this->status, [DropletStatus::Running, DropletStatus::Stopped], true);
     }
 
     /**
@@ -130,7 +153,7 @@ class Droplet extends Model
             imageAlias: $this->image->alias,
             vcpus: $this->size->vcpus,
             memoryMb: $this->size->memory_mb,
-            diskGb: $this->size->disk_gb,
+            diskGb: $this->disk_gb ?? $this->size->disk_gb,
             cloudInitUserData: CloudInit::userData($this->name, $this->username, $this->sshKeys->pluck('public_key')->all()),
         );
     }
@@ -144,7 +167,7 @@ class Droplet extends Model
     {
         $totals = static::query()
             ->join('sizes', 'sizes.id', '=', 'droplets.size_id')
-            ->selectRaw('coalesce(sum(sizes.memory_mb), 0) as memory_mb, coalesce(sum(sizes.disk_gb), 0) as disk_gb')
+            ->selectRaw('coalesce(sum(sizes.memory_mb), 0) as memory_mb, coalesce(sum(coalesce(droplets.disk_gb, sizes.disk_gb)), 0) as disk_gb')
             ->first();
 
         return ['memory_mb' => (int) $totals->memory_mb, 'disk_gb' => (int) $totals->disk_gb];
@@ -152,10 +175,18 @@ class Droplet extends Model
 
     /**
      * Motivo pelo qual um droplet desse tamanho não cabe, ou null se cabe.
+     * Num redimensionamento, o que o droplet já ocupa é descontado.
      */
-    public static function capacityProblemFor(Size $size): ?string
+    public static function capacityProblemFor(Size $size, ?Droplet $replacing = null, ?int $diskGb = null): ?string
     {
         $allocated = static::allocated();
+
+        if ($replacing !== null) {
+            $allocated['memory_mb'] -= $replacing->size->memory_mb;
+            $allocated['disk_gb'] -= $replacing->disk_gb ?? $replacing->size->disk_gb;
+        }
+
+        $size = $size->replicate()->fill(['disk_gb' => $diskGb ?? $size->disk_gb]);
         $memoryLimit = (int) config('doca.capacity.memory_mb');
         $diskLimit = (int) config('doca.capacity.disk_gb');
 

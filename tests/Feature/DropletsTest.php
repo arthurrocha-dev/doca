@@ -285,4 +285,87 @@ class DropletsTest extends TestCase
         $this->assertSame(DropletStatus::Error, $droplet->fresh()->status);
         $this->assertStringContainsString('tente de novo com a opção Forçar', $droplet->fresh()->last_error);
     }
+
+    public function test_upgrade_stops_resizes_grows_the_disk_and_starts_again(): void
+    {
+        $droplet = $this->runningDroplet();
+        $bigger = Size::factory()->create(['name' => 'Grande', 'vcpus' => 4, 'memory_mb' => 2048, 'disk_gb' => 40]);
+
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])
+            ->callAction('resize', ['size_id' => $bigger->id, 'grow_disk' => true])
+            ->assertHasNoFormErrors();
+
+        $droplet->refresh();
+        $this->assertSame(DropletStatus::Running, $droplet->status);
+        $this->assertSame($bigger->id, $droplet->size_id);
+        $this->assertSame(40, $droplet->disk_gb);
+        $spec = $this->incus->instances()['web-1']['spec'];
+        $this->assertSame([4, 2048, 40], [$spec['vcpus'], $spec['memory_mb'], $spec['disk_gb']]);
+    }
+
+    public function test_upgrade_without_growing_the_disk_keeps_it(): void
+    {
+        $droplet = $this->runningDroplet();
+        $bigger = Size::factory()->create(['vcpus' => 4, 'memory_mb' => 2048, 'disk_gb' => 40]);
+
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])
+            ->callAction('resize', ['size_id' => $bigger->id, 'grow_disk' => false]);
+
+        $this->assertSame(20, $droplet->fresh()->disk_gb);
+        $this->assertSame(20, $this->incus->instances()['web-1']['spec']['disk_gb']);
+        $this->assertSame(4, $this->incus->instances()['web-1']['spec']['vcpus']);
+    }
+
+    public function test_downgrade_reduces_cpu_and_memory_but_never_the_disk(): void
+    {
+        $droplet = $this->runningDroplet();
+        $droplet->update(['status' => DropletStatus::Stopped]);
+        $this->incus->changePower('web-1', PowerAction::Stop);
+        $smaller = Size::factory()->create(['vcpus' => 1, 'memory_mb' => 512, 'disk_gb' => 10]);
+
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])
+            ->callAction('resize', ['size_id' => $smaller->id]);
+
+        $droplet->refresh();
+        $this->assertSame(DropletStatus::Stopped, $droplet->status);
+        $this->assertSame($smaller->id, $droplet->size_id);
+        $this->assertSame(20, $droplet->disk_gb);
+        $this->assertStringContainsString('20 GB disco', $droplet->sizeSummary());
+        $spec = $this->incus->instances()['web-1']['spec'];
+        $this->assertSame([1, 512, 20], [$spec['vcpus'], $spec['memory_mb'], $spec['disk_gb']]);
+    }
+
+    public function test_resize_refuses_a_size_that_does_not_fit_the_server(): void
+    {
+        $droplet = $this->runningDroplet();
+        $huge = Size::factory()->create(['vcpus' => 2, 'memory_mb' => 8192, 'disk_gb' => 20]);
+
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])
+            ->callAction('resize', ['size_id' => $huge->id])
+            ->assertHasFormErrors(['size_id']);
+
+        $this->assertNull($droplet->fresh()->pending_action);
+    }
+
+    public function test_resize_capacity_discounts_what_the_droplet_already_uses(): void
+    {
+        // 4096 MB de capacidade: o droplet usa 1024; ir para 4096 cabe porque
+        // os 1024 dele são liberados na troca.
+        $droplet = $this->runningDroplet();
+        $max = Size::factory()->create(['vcpus' => 2, 'memory_mb' => 4096, 'disk_gb' => 20]);
+
+        $this->assertNull(Droplet::capacityProblemFor($max, $droplet->fresh(), 20));
+        $this->assertNotNull(Droplet::capacityProblemFor($max));
+    }
+
+    public function test_resize_is_hidden_while_busy_or_in_error(): void
+    {
+        $droplet = $this->runningDroplet();
+
+        $droplet->update(['pending_action' => DropletTask::Restart]);
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])->assertActionHidden('resize');
+
+        $droplet->update(['pending_action' => null, 'status' => DropletStatus::Error]);
+        Livewire::test(ViewDroplet::class, ['record' => $droplet->id])->assertActionHidden('resize');
+    }
 }

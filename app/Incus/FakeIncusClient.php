@@ -64,6 +64,26 @@ class FakeIncusClient implements IncusClient
         $this->save($instances);
     }
 
+    public function resizeInstance(string $instance, int $vcpus, int $memoryMb, ?int $diskGb = null): void
+    {
+        $this->guard();
+        $instances = $this->instances();
+        $this->mustExist($instances, $instance);
+
+        if ($instances[$instance]['status'] === InstanceStatus::Running->value) {
+            throw new IncusException('A instância precisa estar desligada para ser redimensionada.', 400);
+        }
+
+        if ($diskGb !== null && $diskGb < $instances[$instance]['spec']['disk_gb']) {
+            throw new IncusException('O disco não pode diminuir.', 400);
+        }
+
+        $instances[$instance]['spec']['vcpus'] = $vcpus;
+        $instances[$instance]['spec']['memory_mb'] = $memoryMb;
+        $instances[$instance]['spec']['disk_gb'] = $diskGb ?? $instances[$instance]['spec']['disk_gb'];
+        $this->save($instances);
+    }
+
     public function deleteInstance(string $instance): void
     {
         $this->guard();

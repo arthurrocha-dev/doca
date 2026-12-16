@@ -67,6 +67,26 @@ class SocketIncusClient implements IncusClient
         ]);
     }
 
+    public function resizeInstance(string $instance, int $vcpus, int $memoryMb, ?int $diskGb = null): void
+    {
+        // PATCH mescla: só as chaves enviadas mudam. O dispositivo root vai
+        // inteiro porque o Incus troca o dispositivo todo, não só o campo.
+        $this->run('patch', $this->instancePath($instance), [
+            'config' => [
+                'limits.cpu' => (string) $vcpus,
+                'limits.memory' => "{$memoryMb}MiB",
+            ],
+            'devices' => $diskGb === null ? null : [
+                'root' => [
+                    'type' => 'disk',
+                    'path' => '/',
+                    'pool' => $this->storagePool,
+                    'size' => "{$diskGb}GiB",
+                ],
+            ],
+        ]);
+    }
+
     public function changePower(string $instance, PowerAction $action, bool $force = false): void
     {
         $this->run('put', $this->instancePath($instance).'/state', [
@@ -173,6 +193,7 @@ class SocketIncusClient implements IncusClient
                 'get' => $this->http()->get($url),
                 'post' => $this->http()->post($url, $this->withoutNulls($body ?? [])),
                 'put' => $this->http()->put($url, $this->withoutNulls($body ?? [])),
+                'patch' => $this->http()->patch($url, $this->withoutNulls($body ?? [])),
                 'patch' => $this->http()->patch($url, $this->withoutNulls($body ?? [])),
                 'delete' => $this->http()->delete($url),
             };

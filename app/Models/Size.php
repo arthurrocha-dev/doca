@@ -38,12 +38,17 @@ class Size extends Model
         $query->where('is_active', true);
     }
 
-    public function summary(): string
+    /**
+     * @param  int|null  $diskGb  disco real do droplet, quando difere do tamanho
+     */
+    public function summary(?int $diskGb = null): string
     {
         $memory = $this->memory_mb >= 1024
             ? rtrim(rtrim(number_format($this->memory_mb / 1024, 1, ',', ''), '0'), ',').' GB'
             : "{$this->memory_mb} MB";
 
-        return "{$this->vcpus} vCPU · {$memory} RAM · {$this->disk_gb} GB disco";
+        $disk = $diskGb ?? $this->disk_gb;
+
+        return "{$this->vcpus} vCPU · {$memory} RAM · {$disk} GB disco";
     }
 }
