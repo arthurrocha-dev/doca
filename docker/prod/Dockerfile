@@ -25,6 +25,7 @@ RUN install-php-extensions pdo_pgsql intl zip bcmath pcntl opcache \
 WORKDIR /app
 COPY --from=vendor /app /app
 COPY --from=assets /app/public/build /app/public/build
+COPY docker/prod/Caddyfile /etc/frankenphp/Caddyfile
 
 RUN APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan package:discover --ansi \
     && APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan filament:assets \
@@ -40,4 +41,4 @@ RUN APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan pack
 USER doca
 EXPOSE 8080
 
-CMD ["frankenphp", "php-server", "--root", "public/", "--listen", ":8080"]
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

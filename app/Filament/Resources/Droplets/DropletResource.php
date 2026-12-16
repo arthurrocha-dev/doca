@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Droplets;
 
 use App\Enums\DropletStatus;
 use App\Filament\Resources\Droplets\Pages\CreateDroplet;
+use App\Filament\Resources\Droplets\Pages\DropletTerminal;
 use App\Filament\Resources\Droplets\Pages\ListDroplets;
 use App\Filament\Resources\Droplets\Pages\ViewDroplet;
 use App\Filament\Resources\Droplets\RelationManagers\SnapshotsRelationManager;
@@ -224,6 +225,7 @@ class DropletResource extends Resource
             'index' => ListDroplets::route('/'),
             'create' => CreateDroplet::route('/criar'),
             'view' => ViewDroplet::route('/{record}'),
+            'terminal' => DropletTerminal::route('/{record}/terminal'),
         ];
     }
 }

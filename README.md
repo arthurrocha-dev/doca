@@ -6,7 +6,8 @@ Painel web, no estilo DigitalOcean, para criar e administrar VPSs ("droplets") n
 - O painel escuta **só em 127.0.0.1** do servidor. O acesso é por túnel SSH.
 - Login com **MFA obrigatório**.
 - Os droplets ficam numa bridge com NAT (`incusbr0`). Eles **não alcançam a rede de casa** e não recebem IPv6 público.
-- Só o worker da fila e o agendador acessam o socket do Incus. O processo web apenas registra pedidos na fila.
+- Só o worker da fila, o agendador e o serviço de terminal acessam o socket do Incus. O processo web apenas registra pedidos na fila.
+- **Terminal no navegador**: abre um shell no droplet como o usuário dele (com `sudo` disponível), usando um bilhete assinado de uso único que vale 60 segundos e só para aquele droplet. Cada sessão fica registrada.
 
 Stack: Laravel 13, Filament 5, PostgreSQL, PHPUnit e Pint. Em desenvolvimento roda no Sail; em produção, no Docker com FrankenPHP e PHP 8.4.
 
@@ -125,6 +126,7 @@ chmod 600 .env
 #   DB_PASSWORD          -> openssl rand -hex 24
 #   INCUS_ADMIN_GID      -> getent group incus-admin | cut -d: -f3
 #   DOCA_SSH_JUMP_HOST   -> harvox@harvox-lab
+#   DOCA_TERMINAL_SECRET -> openssl rand -hex 32
 nano .env
 
 docker compose -f compose.prod.yaml build
@@ -148,15 +150,29 @@ Depois abra <http://localhost:8080/admin>. No primeiro login, configure o MFA. P
 
 ### Atualizar
 
-Repita o passo 2 e depois rode:
+Repita o passo 2 (ou `git pull`, se clonou) e depois rode:
 
 ```bash
+grep -q '^DOCA_TERMINAL_SECRET=.\+' .env || echo "DOCA_TERMINAL_SECRET=$(openssl rand -hex 32)" >> .env
 docker compose -f compose.prod.yaml build
 docker compose -f compose.prod.yaml up -d
 docker compose -f compose.prod.yaml exec app php artisan migrate --force
 ```
 
 ---
+
+## Terminal web
+
+O botão **Terminal** aparece nos droplets ligados. Como funciona:
+
+```
+navegador (xterm.js) ⇄ /terminal/ws (FrankenPHP) ⇄ serviço terminal ⇄ socket do Incus (exec "su -l usuario")
+```
+
+- Antes de cada conexão, o painel, com você logado e com MFA, emite um bilhete assinado com `DOCA_TERMINAL_SECRET`. O bilhete serve **para um droplet**, **uma única vez**, por **60 segundos**. O serviço `terminal` recusa qualquer conexão sem bilhete válido ou vinda de outro site (o `Origin` é conferido).
+- O serviço não recebe o `.env` inteiro: só o segredo dos bilhetes. Ele não publica porta e roda com o sistema de arquivos somente leitura, sem capabilities.
+- Uma sessão parada por 30 minutos é encerrada. As sessões abertas ficam na tabela `terminal_sessions` (quem, qual droplet, quando e de onde).
+- O código do serviço está em `terminal/`. Para testar: `cd terminal && npm install && npm test`.
 
 ## Decisões de segurança
 

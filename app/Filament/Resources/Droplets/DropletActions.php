@@ -28,11 +28,22 @@ class DropletActions
     public static function all(): array
     {
         return [
+            self::terminal(),
             self::start(),
             self::stop(),
             self::restart(),
             self::destroy(),
         ];
+    }
+
+    public static function terminal(): Action
+    {
+        return Action::make('terminal')
+            ->label('Terminal')
+            ->icon(Heroicon::OutlinedCommandLine)
+            ->color('gray')
+            ->visible(fn (Droplet $record): bool => $record->canOpenTerminal())
+            ->url(fn (Droplet $record): string => DropletResource::getUrl('terminal', ['record' => $record]));
     }
 
     public static function start(): Action

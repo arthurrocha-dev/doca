@@ -1,0 +1,22 @@
+# FrankenPHP da Doca: serve o painel e encaminha o terminal web para o
+# serviço "terminal" (rede interna do Docker, sem porta publicada).
+{
+	skip_install_trust
+	auto_https off
+	admin off
+	frankenphp
+}
+
+:8080 {
+	root * /app/public
+	encode zstd br gzip
+	header -Server
+
+	handle /terminal/ws {
+		reverse_proxy terminal:8081
+	}
+
+	handle {
+		php_server
+	}
+}

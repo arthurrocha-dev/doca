@@ -20,3 +20,4 @@ storage/pail
 .phpunit.result.cache
 docker/8.6
 bootstrap/cache/*.php
+terminal

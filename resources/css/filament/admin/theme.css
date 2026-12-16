@@ -49,3 +49,28 @@
 .fi-sidebar .fi-sidebar-item-btn:hover {
     background: rgb(255 255 255 / 0.06);
 }
+
+/* Terminal web */
+.doca-terminal {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.doca-terminal-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: rgb(100 116 139);
+}
+
+.doca-terminal-screen {
+    height: 70vh;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    background: var(--doca-hull);
+}
+
+.doca-terminal-unavailable {
+    color: rgb(100 116 139);
+}

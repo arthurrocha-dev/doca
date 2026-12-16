@@ -96,6 +96,11 @@ class Droplet extends Model
         return ! $this->isBusy() && $this->status === DropletStatus::Running;
     }
 
+    public function canOpenTerminal(): bool
+    {
+        return ! $this->isBusy() && $this->status === DropletStatus::Running;
+    }
+
     public function canBeDeleted(): bool
     {
         return ! $this->isBusy();

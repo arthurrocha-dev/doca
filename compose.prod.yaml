@@ -51,6 +51,32 @@ services:
         <<: [*incus, *app]
         command: ['php', 'artisan', 'schedule:work']
 
+    # Terminal web: única peça além do worker/agendador com acesso ao socket do
+    # Incus. Não recebe o .env inteiro (nada de banco ou APP_KEY), só o segredo
+    # dos bilhetes; não publica porta: o app encaminha /terminal/ws para cá.
+    terminal:
+        build:
+            context: ./terminal
+            network: host
+        image: doca/terminal:latest
+        restart: unless-stopped
+        read_only: true
+        security_opt:
+            - no-new-privileges:true
+        cap_drop:
+            - ALL
+        group_add:
+            - '${INCUS_ADMIN_GID:?defina INCUS_ADMIN_GID no .env (getent group incus-admin)}'
+        environment:
+            DOCA_TERMINAL_SECRET: '${DOCA_TERMINAL_SECRET:?defina DOCA_TERMINAL_SECRET no .env (openssl rand -hex 32)}'
+            DOCA_INCUS_SOCKET: /run/incus-host/unix.socket
+            DOCA_INCUS_PROJECT: '${DOCA_INCUS_PROJECT:-default}'
+            TERMINAL_ALLOWED_ORIGINS: '${TERMINAL_ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}'
+        volumes:
+            - /var/lib/incus:/run/incus-host:ro
+        networks:
+            - doca
+
     pgsql:
         image: 'postgres:18-alpine'
         restart: unless-stopped

@@ -53,4 +53,22 @@ return [
 
     'ssh_jump_host' => env('DOCA_SSH_JUMP_HOST'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Terminal web
+    |--------------------------------------------------------------------------
+    |
+    | O painel emite um bilhete assinado (HMAC) de uso único e curta duração
+    | para um droplet; o serviço "terminal" (pasta terminal/) confere o
+    | bilhete e abre o shell pelo Incus. O segredo é compartilhado só entre os
+    | dois (DOCA_TERMINAL_SECRET) e nunca vai para o navegador.
+    |
+    */
+
+    'terminal' => [
+        'secret' => env('DOCA_TERMINAL_SECRET'),
+        'ticket_ttl' => (int) env('DOCA_TERMINAL_TICKET_TTL', 60),
+        'path' => '/terminal/ws',
+    ],
+
 ];
