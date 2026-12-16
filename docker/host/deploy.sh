@@ -32,7 +32,12 @@ main() {
     target="$(git rev-parse "refs/tags/${tag}^{commit}")"
     current="$(git rev-parse HEAD)"
 
-    if [[ "$target" == "$current" ]]; then
+    # Compara também o commit da imagem: um git pull manual muda o código
+    # sem reconstruir nada, e o deploy precisa terminar o serviço.
+    local running
+    running="$(docker image inspect doca/app:latest --format '{{ index .Config.Labels "doca.commit" }}' 2>/dev/null || true)"
+
+    if [[ "$target" == "$current" && "$running" == "$target" ]]; then
         return 0
     fi
 
@@ -91,12 +96,39 @@ backup_database() {
         | sort -rn | tail -n "+$((keep + 1))" | cut -d' ' -f2- | xargs -r rm -f --
 }
 
+# Chamada dentro de um if, onde o set -e não vale: cada passo precisa
+# interromper a função explicitamente quando falha.
 deploy() {
-    git checkout --quiet --detach "$1"
-    compose build --quiet
-    compose up -d --remove-orphans
-    compose exec -T app php artisan migrate --force
-    compose exec -T app php artisan optimize:clear > /dev/null
+    git checkout --quiet --detach "$1" &&
+        build_images "$1" &&
+        compose up -d --remove-orphans &&
+        compose exec -T app php artisan migrate --force &&
+        compose exec -T app php artisan optimize:clear > /dev/null
+}
+
+# Fora de um terminal, o Compose com --quiet pede confirmação para o
+# network: host do build, não constrói e ainda sai com sucesso. Por isso o
+# build usa --progress=plain, e cada imagem leva o commit numa etiqueta,
+# conferida depois: imagem que não foi reconstruída faz o deploy falhar.
+build_images() {
+    local commit="$1" output image built
+    output="$(mktemp)"
+
+    if ! DOCA_COMMIT="$commit" compose build --progress=plain > "$output" 2>&1; then
+        log "o build falhou:"
+        tail -n 40 "$output"
+        rm -f "$output"
+        return 1
+    fi
+    rm -f "$output"
+
+    for image in doca/app:latest doca/terminal:latest; do
+        built="$(docker image inspect "$image" --format '{{ index .Config.Labels "doca.commit" }}')"
+        if [[ "$built" != "$commit" ]]; then
+            log "a imagem ${image} não foi reconstruída (está em ${built:-?})"
+            return 1
+        fi
+    done
 }
 
 healthy() {

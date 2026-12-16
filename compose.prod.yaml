@@ -42,6 +42,8 @@ services:
             context: .
             dockerfile: docker/prod/Dockerfile
             network: host
+            labels:
+                doca.commit: '${DOCA_COMMIT:-manual}'
         ports:
             - '127.0.0.1:8080:8080'
 
@@ -62,6 +64,8 @@ services:
         build:
             context: ./terminal
             network: host
+            labels:
+                doca.commit: '${DOCA_COMMIT:-manual}'
         image: doca/terminal:latest
         restart: unless-stopped
         read_only: true
