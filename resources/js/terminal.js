@@ -19,9 +19,21 @@ function mount(element) {
     const fit = new FitAddon();
     let socket = null;
 
+    const frame = element.querySelector('[data-frame]');
+
+    // A caixa vai até o fim da janela: com altura fixa (ex.: 70vh) mais o
+    // cabeçalho do painel, em telas baixas as últimas linhas ficavam fora.
+    const sizeFrame = () => {
+        const top = frame.getBoundingClientRect().top + window.scrollY;
+        frame.style.height = `${Math.max(240, window.innerHeight - top - 32)}px`;
+    };
+
+    sizeFrame();
     terminal.loadAddon(fit);
     terminal.open(element.querySelector('[data-screen]'));
     fit.fit();
+    document.fonts?.ready.then(() => fit.fit());
+    window.addEventListener('resize', sizeFrame);
 
     const setStatus = (text) => {
         status.textContent = text;
