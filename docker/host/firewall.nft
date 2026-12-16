@@ -1,0 +1,50 @@
+#!/usr/sbin/nft -f
+# Firewall da Doca. Fica numa tabela própria ("inet doca") e não mexe nas
+# regras do Docker nem nas do Incus. Pode ser recarregado à vontade.
+#
+# - Droplets não alcançam a rede de casa nem redes privadas (só a internet).
+# - Droplets só falam com o servidor para DHCP e DNS.
+# - Nada entra no servidor por IPv6 vindo de fora (o IPv6 é público).
+
+table inet doca
+delete table inet doca
+
+table inet doca {
+    set private_v4 {
+        type ipv4_addr
+        flags interval
+        elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10 }
+    }
+
+    chain input {
+        type filter hook input priority filter; policy accept;
+
+        iif "lo" accept
+
+        # Droplets -> servidor: só DHCP e DNS do Incus.
+        iifname "incusbr0" udp dport { 53, 67 } accept
+        iifname "incusbr0" tcp dport 53 accept
+        iifname "incusbr0" ct state established,related accept
+        iifname "incusbr0" drop
+
+        # IPv6 de fora: só respostas e o ICMPv6 que a rede precisa.
+        meta nfproto ipv6 ct state established,related accept
+        meta nfproto ipv6 icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
+        meta nfproto ipv6 drop
+    }
+
+    chain forward {
+        type filter hook forward priority filter - 10; policy accept;
+
+        # Droplet <-> droplet na mesma bridge.
+        iifname "incusbr0" oifname "incusbr0" accept
+
+        # Droplet -> casa, Docker ou qualquer rede privada: bloqueado.
+        iifname "incusbr0" ip daddr @private_v4 drop
+        iifname "incusbr0" meta nfproto ipv6 drop
+
+        # Ninguém de fora inicia conexão com os droplets.
+        oifname "incusbr0" ct state established,related accept
+        oifname "incusbr0" drop
+    }
+}

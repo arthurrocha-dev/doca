@@ -1,0 +1,72 @@
+# Doca em produção (no servidor). Só o painel escuta, e só em 127.0.0.1:8080:
+# acesse com  ssh -L 8080:localhost:8080 usuario@servidor
+#
+# Apenas o worker e o agendador enxergam o socket do Incus (que dá controle
+# total do servidor). O processo web só grava pedidos na fila.
+
+name: doca
+
+x-app: &app
+    build:
+        context: .
+        dockerfile: docker/prod/Dockerfile
+    image: doca/app:latest
+    env_file: .env
+    restart: unless-stopped
+    read_only: false
+    security_opt:
+        - no-new-privileges:true
+    cap_drop:
+        - ALL
+    volumes:
+        - doca-storage:/app/storage
+    depends_on:
+        pgsql:
+            condition: service_healthy
+    networks:
+        - doca
+
+x-incus: &incus
+    group_add:
+        - '${INCUS_ADMIN_GID:?defina INCUS_ADMIN_GID no .env (getent group incus-admin)}'
+    volumes:
+        - doca-storage:/app/storage
+        - /var/lib/incus:/run/incus-host:ro
+
+services:
+    app:
+        <<: *app
+        ports:
+            - '127.0.0.1:8080:8080'
+
+    worker:
+        <<: [*incus, *app]
+        command: ['php', 'artisan', 'queue:work', '--tries=1', '--timeout=900', '--sleep=2']
+
+    scheduler:
+        <<: [*incus, *app]
+        command: ['php', 'artisan', 'schedule:work']
+
+    pgsql:
+        image: 'postgres:18-alpine'
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: '${DB_DATABASE}'
+            POSTGRES_USER: '${DB_USERNAME}'
+            POSTGRES_PASSWORD: '${DB_PASSWORD:?defina DB_PASSWORD no .env}'
+        volumes:
+            - doca-pgsql:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-q', '-d', '${DB_DATABASE}', '-U', '${DB_USERNAME}']
+            interval: 5s
+            retries: 10
+        networks:
+            - doca
+
+networks:
+    doca:
+        driver: bridge
+
+volumes:
+    doca-storage:
+    doca-pgsql:

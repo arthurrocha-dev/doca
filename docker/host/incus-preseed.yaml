@@ -1,0 +1,27 @@
+# Configuração inicial do Incus para a Doca:  incus admin init --preseed < incus-preseed.yaml
+# - incusbr0: rede interna com NAT, sem IPv6 (os droplets não ganham IP público).
+# - pool "default" em btrfs num arquivo (snapshots instantâneos). Ajuste o size.
+config: {}
+networks:
+  - name: incusbr0
+    type: bridge
+    config:
+      ipv4.address: 10.98.0.1/24
+      ipv4.nat: "true"
+      ipv6.address: none
+storage_pools:
+  - name: default
+    driver: btrfs
+    config:
+      size: 180GiB
+profiles:
+  - name: default
+    devices:
+      root:
+        path: /
+        pool: default
+        type: disk
+      eth0:
+        name: eth0
+        network: incusbr0
+        type: nic

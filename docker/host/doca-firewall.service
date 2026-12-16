@@ -1,0 +1,19 @@
+# Aplica o firewall da Doca e libera a bridge do Incus no Docker (o Docker põe
+# a política de FORWARD em DROP, o que cortaria a internet dos droplets).
+# Instale em /etc/systemd/system/ e o firewall.nft em /etc/doca/.
+[Unit]
+Description=Firewall da Doca (isolamento dos droplets)
+After=network-online.target docker.service incus.service
+Wants=network-online.target
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/doca/firewall.nft
+ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -i incusbr0 -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -i incusbr0 -j ACCEPT'
+ExecStart=/bin/sh -c 'iptables -C DOCKER-USER -o incusbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -o incusbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT'
+ExecStop=/usr/sbin/nft delete table inet doca
+
+[Install]
+WantedBy=multi-user.target

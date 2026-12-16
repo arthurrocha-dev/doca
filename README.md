@@ -1,58 +1,166 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Doca
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Painel web, no estilo DigitalOcean, para criar e administrar VPSs ("droplets") num servidor de casa, usando o [Incus](https://linuxcontainers.org/incus/): containers e VMs KVM, imagens com cloud-init, snapshots e uma rede interna isolada.
 
-## About Laravel
+- O painel fala com o Incus **só pelo socket unix local**. A API do Incus nunca vai para a rede.
+- O painel escuta **só em 127.0.0.1** do servidor. O acesso é por túnel SSH.
+- Login com **MFA obrigatório**.
+- Os droplets ficam numa bridge com NAT (`incusbr0`). Eles **não alcançam a rede de casa** e não recebem IPv6 público.
+- Só o worker da fila e o agendador acessam o socket do Incus. O processo web apenas registra pedidos na fila.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Stack: Laravel 13, Filament 5, PostgreSQL, PHPUnit e Pint. Em desenvolvimento roda no Sail; em produção, no Docker com FrankenPHP e PHP 8.4.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Desenvolvimento (nesta máquina, com o Incus simulado)
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+vendor/bin/sail up -d
+vendor/bin/sail artisan migrate --seed      # catálogo + dados de demonstração
+vendor/bin/sail artisan make:filament-user  # sua conta (a senha é escolhida no terminal)
+vendor/bin/sail composer run dev            # servidor, fila e Vite
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+O painel abre em <http://localhost:8082/admin>. Com `DOCA_INCUS_DRIVER=fake`, o Incus é simulado no cache e nada de verdade é criado.
 
-## Contributing
+Testes e formatação:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+vendor/bin/sail artisan test
+vendor/bin/sail bin pint
+```
 
-## Code of Conduct
+### Seeds
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Seeder | O que faz | Quando roda |
+|---|---|---|
+| `CatalogSeeder` | 4 tamanhos (Mínimo 512 MB a Grande 4 GB) e 4 imagens (Ubuntu 24.04/22.04, Debian 13/12) | Sempre (`db:seed`) |
+| `DemoSeeder` | 2 chaves SSH de demonstração e 4 droplets (ligados, desligado, com erro), com snapshots | Só no ambiente local **e** com o Incus simulado; ele se recusa a rodar contra o Incus real |
 
-## Security Vulnerabilities
+Os dois podem ser rodados mais de uma vez sem duplicar dados. Nenhum seeder cria usuário: contas são criadas só com `make:filament-user`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+---
 
-## License
+## Instalação no servidor (Ubuntu 24.04)
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Rode tudo **no servidor**, como seu usuário com sudo. Antes de começar, confira o espaço livre do LVM com `sudo vgs`. Se não sobrar espaço, o pool do Incus fica num arquivo btrfs, que é o que o preseed configura.
+
+### 1. Incus (repositório Zabbly, versão LTS 6.0)
+
+```bash
+sudo apt install -y curl btrfs-progs nftables
+sudo mkdir -p /etc/apt/keyrings
+sudo curl -fsSL https://pkgs.zabbly.com/key.asc -o /etc/apt/keyrings/zabbly.asc
+sudo sh -c 'cat > /etc/apt/sources.list.d/zabbly-incus-lts-6.0.sources <<EOF
+Enabled: yes
+Types: deb
+URIs: https://pkgs.zabbly.com/incus/lts-6.0
+Suites: $(. /etc/os-release && echo ${VERSION_CODENAME})
+Components: main
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/zabbly.asc
+EOF'
+sudo apt update && sudo apt install -y incus
+```
+
+Não coloque seu usuário no grupo `incus-admin`. Use `sudo incus …` quando precisar operar à mão.
+
+### 2. Levar o código para o servidor
+
+Rode **nesta máquina** (o repositório não tem remote):
+
+```bash
+git archive --format=tar main | ssh harvox@harvox-lab 'mkdir -p ~/doca && tar -x -C ~/doca'
+```
+
+### 3. Rede e armazenamento do Incus
+
+Ajuste o `size` em `docker/host/incus-preseed.yaml` se quiser e rode:
+
+```bash
+cd ~/doca
+sudo incus admin init --preseed < docker/host/incus-preseed.yaml
+sudo incus network show incusbr0   # confira: ipv4 10.98.0.1/24 e ipv6.address none
+```
+
+### 4. Firewall: isolar os droplets e fechar o IPv6
+
+```bash
+sudo mkdir -p /etc/doca
+sudo cp docker/host/firewall.nft /etc/doca/firewall.nft
+sudo cp docker/host/doca-firewall.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now doca-firewall
+sudo nft list table inet doca
+```
+
+O que o firewall faz:
+
+- Os droplets só alcançam a internet. A rede de casa (`192.168.0.0/16`), as redes do Docker e qualquer outra faixa privada ficam bloqueadas.
+- Os droplets só falam com o servidor para DHCP e DNS.
+- Ninguém de fora abre conexão com os droplets.
+- Nada entra no servidor por IPv6 vindo de fora.
+- O serviço também libera a `incusbr0` na cadeia `DOCKER-USER`. Sem isso, o Docker cortaria a internet dos droplets.
+
+⚠️ O Docker publica portas passando por cima do firewall de entrada. Confira com `docker ps` se algum container expõe porta em `0.0.0.0` sem necessidade.
+
+### 5. SSH só com chave
+
+Primeiro confirme que você entra com chave. Depois rode:
+
+```bash
+echo 'PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no' | sudo tee /etc/ssh/sshd_config.d/10-doca.conf
+sudo sshd -t && sudo systemctl reload ssh
+```
+
+### 6. Painel
+
+```bash
+cd ~/doca
+cp .env.prod.example .env
+chmod 600 .env
+# Preencha no .env:
+#   DB_PASSWORD          -> openssl rand -hex 24
+#   INCUS_ADMIN_GID      -> getent group incus-admin | cut -d: -f3
+#   DOCA_SSH_JUMP_HOST   -> harvox@harvox-lab
+nano .env
+
+docker compose -f compose.prod.yaml build
+docker compose -f compose.prod.yaml run --rm app php artisan key:generate --show
+#   copie a chave gerada para APP_KEY no .env
+docker compose -f compose.prod.yaml up -d
+docker compose -f compose.prod.yaml exec app php artisan migrate --force
+docker compose -f compose.prod.yaml exec app php artisan db:seed --force
+docker compose -f compose.prod.yaml exec app php artisan make:filament-user
+```
+
+### 7. Acessar
+
+Rode **nesta máquina**:
+
+```bash
+ssh -L 8080:localhost:8080 harvox@harvox-lab
+```
+
+Depois abra <http://localhost:8080/admin>. No primeiro login, configure o MFA. Para entrar num droplet, o painel mostra o comando pronto, por exemplo `ssh -J harvox@harvox-lab arthur@10.98.0.10`.
+
+### Atualizar
+
+Repita o passo 2 e depois rode:
+
+```bash
+docker compose -f compose.prod.yaml build
+docker compose -f compose.prod.yaml up -d
+docker compose -f compose.prod.yaml exec app php artisan migrate --force
+```
+
+---
+
+## Decisões de segurança
+
+- **Raio de uma invasão.** Quem acessa o socket do Incus controla o servidor. Por isso o socket só é montado no worker e no agendador, o painel não sai do `127.0.0.1` e o acesso é por SSH com MFA no login. Uma invasão do painel compromete o servidor, mas não a rede de casa: o firewall bloqueia os droplets, e o servidor não expõe serviços.
+- **Proteção extra recomendada.** Ligue o servidor na **rede de convidados** do roteador, com isolamento entre clientes. Isso separa o servidor do resto da casa também fisicamente.
+- **IP de casa.** Nada é publicado na internet. Quando chegar a hora de publicar, use o Cloudflare Tunnel, que faz uma conexão de saída e não expõe o IP.
+- **Capacidade.** `DOCA_CAPACITY_MEMORY_MB` e `DOCA_CAPACITY_DISK_GB` limitam quanto o painel entrega aos droplets e deixam memória para o próprio servidor, que tem 7,5 GB.
