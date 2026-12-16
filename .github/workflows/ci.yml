@@ -1,0 +1,107 @@
+# CI da Doca: roda os testes em todo push e PR. Num push na main que passa,
+# move a tag "producao" para o commit; o servidor busca essa tag e faz o
+# deploy sozinho (docker/host/deploy.sh). O GitHub nunca acessa o servidor.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  painel:
+    name: Painel (Pint + PHPUnit)
+    runs-on: ubuntu-latest
+    services:
+      pgsql:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: testing
+          POSTGRES_USER: doca
+          POSTGRES_PASSWORD: doca
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U doca -d testing"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: doca
+      DB_PASSWORD: doca
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, intl, zip, bcmath
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Dependências
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          npm ci --no-audit --no-fund
+
+      - name: Assets (as páginas testadas usam o manifesto do Vite)
+        run: npm run build
+
+      - name: Ambiente
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Pint
+        run: vendor/bin/pint --test
+
+      - name: Testes
+        run: php artisan test
+
+  terminal:
+    name: Serviço de terminal
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terminal
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: terminal/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  promover:
+    name: Promover para produção
+    needs: [painel, terminal]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Mover a tag producao para este commit
+        run: |
+          git tag -f producao "$GITHUB_SHA"
+          git push -f origin refs/tags/producao
+          echo "Produção agora aponta para ${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"

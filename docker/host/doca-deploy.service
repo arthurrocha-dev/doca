@@ -1,0 +1,13 @@
+# Deploy automático da Doca (disparado pelo doca-deploy.timer).
+# Instale em /etc/systemd/system/. Logs: journalctl -u doca-deploy
+[Unit]
+Description=Deploy automático da Doca (tag producao)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=harvox
+WorkingDirectory=/opt/doca
+ExecStart=/opt/doca/docker/host/deploy.sh
+TimeoutStartSec=30min

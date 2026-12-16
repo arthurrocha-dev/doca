@@ -1,0 +1,11 @@
+# Confere a tag producao a cada 2 minutos.
+[Unit]
+Description=Confere se há versão nova da Doca para implantar
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target

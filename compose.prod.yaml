@@ -46,6 +46,8 @@ services:
     worker:
         <<: [*incus, *app]
         command: ['php', 'artisan', 'queue:work', '--tries=1', '--timeout=900', '--sleep=2']
+        # No deploy, deixa o job em andamento (ex.: criando uma VM) terminar.
+        stop_grace_period: 15m
 
     scheduler:
         <<: [*incus, *app]

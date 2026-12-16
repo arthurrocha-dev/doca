@@ -161,6 +161,35 @@ docker compose -f compose.prod.yaml exec app php artisan migrate --force
 
 ---
 
+## Deploy automático
+
+O servidor não aceita conexões de fora, então o GitHub não acessa o servidor. O servidor é que busca as atualizações:
+
+```
+push na main → GitHub Actions (Pint + testes) → passou? move a tag "producao"
+                                                        ↓
+servidor (timer a cada 2 min) → a tag mudou? → backup do banco → build → up → migrate → /up saudável?
+                                                                              ↓ não
+                                                                  volta para a versão anterior
+```
+
+- **Só código que passou nos testes chega à produção.** A tag `producao` só anda quando o CI passa.
+- **O servidor não ganha credenciais novas.** Ele usa a deploy key só de leitura.
+- **Antes de cada atualização, um backup do banco** vai para `~/doca-backups` (ficam os 10 últimos). Para restaurar: `docker compose -f compose.prod.yaml exec -T pgsql pg_restore -U doca -d doca --clean < ARQUIVO.dump`.
+- **Se a versão nova não subir saudável**, o servidor volta para a anterior e não tenta de novo até a tag mudar.
+- **Para voltar a uma versão antiga de propósito**: `git tag -f producao <commit> && git push -f origin producao`.
+
+Instalação no servidor (uma vez):
+
+```bash
+sudo cp /opt/doca/docker/host/doca-deploy.service /opt/doca/docker/host/doca-deploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now doca-deploy.timer
+systemctl list-timers doca-deploy.timer
+journalctl -u doca-deploy -f        # acompanhar os deploys
+```
+
+O serviço roda como `harvox` em `/opt/doca`. Se o seu usuário ou a pasta forem outros, ajuste `User=` e `WorkingDirectory=` em `doca-deploy.service`.
+
 ## Terminal web
 
 O botão **Terminal** aparece nos droplets ligados. Como funciona:
